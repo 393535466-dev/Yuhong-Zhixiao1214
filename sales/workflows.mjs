@@ -1,0 +1,60 @@
+import { chromium } from "./browser-test.mjs";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const b = await chromium.launch({ channel: "chrome" });
+try {
+  const p = await b.newPage();
+  p.on("pageerror", (e) => {
+    throw e;
+  });
+  p.setDefaultTimeout(2000);
+  const click = (s) => p.locator(s).first().click();
+  await p.goto("http://127.0.0.1:58420/");
+  await click('[data-go="1"]');
+  await p.selectOption('[data-field="part"]', "墙面和地面");
+  await p.fill('[data-field="area"]', "5");
+  await click("#match");
+  await click('[data-add="y200"]');
+  assert.equal(await p.locator('[data-line="area"]').count(), 2);
+  await p.locator('[data-line="loss"]').first().fill("0");
+  await p.locator('[data-line="loss"]').last().fill("0");
+  assert.ok(await p.locator("#saveQuote").isDisabled());
+  await p.locator('[data-line="area"]').last().fill("11");
+  assert.match(await p.locator("#summary").innerText(), /458.96/);
+  await p.evaluate(() => {
+    window.print = () => {};
+  });
+  await click('[data-act="print"]');
+  await click('[data-act="print"]');
+  await p.emulateMedia({ media: "print" });
+  await p.pdf({ path: "/tmp/yh-print-real.pdf", format: "A4" });
+  assert.ok(fs.statSync("/tmp/yh-print-real.pdf").size > 5000);
+  await p.emulateMedia({ media: "screen" });
+  await click('[data-go="4"]');
+  assert.equal(await p.locator("#budgetCount").innerText(), "1");
+  await click('[data-go="3"]');
+  await p.selectOption("#addPick", "j200");
+  await p.fill('[data-line="qty"]', "2");
+  assert.ok(await p.locator("#saveQuote").isDisabled());
+  await click('[data-act="new"]');
+  await click('[data-go="1"]');
+  await p.selectOption('[data-field="base"]', "金属板");
+  await click("#match");
+  assert.equal(await p.locator("#matches .product").count(), 0);
+  await click('[data-go="4"]');
+  await click("#recordTrial");
+  await p.fill("[name=t0]", "8");
+  await p.fill("[name=t1]", "2.5");
+  await p.selectOption("[name=ok0]", "1");
+  await p.selectOption("[name=ok1]", "0");
+  await click("#trial button");
+  await click('[data-act="applyTrial"]');
+  assert.equal(await p.inputValue('[data-param="3"]'), "8");
+  assert.equal(await p.inputValue('[data-param="4"]'), "2.5");
+  await p.reload();
+  await click('[data-go="4"]');
+  assert.match(await p.locator("main").innerText(), /5.50 分钟/);
+  console.log("PASS");
+} finally {
+  await b.close();
+}

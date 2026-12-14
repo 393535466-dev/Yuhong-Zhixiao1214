@@ -347,9 +347,7 @@ td:first-child {
 }
 .stick {
   position: sticky;
-  top: 14px;
-  max-height: 94vh;
-  overflow: auto;
+  top: calc(var(--header-height) + 16px);
 }
 .stick label {
   margin-top: 12px;
@@ -817,6 +815,13 @@ main {
 }
 .refCard {
   max-width: 100%;
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+.refCard small {
+  flex: 1;
 }
 .catalog {
   margin: 34px 0 18px;
@@ -1304,12 +1309,12 @@ html {
     .library #results {
       animation: lift-products linear both;
       animation-timeline: --products;
-      animation-range: entry 0% entry 48%;
+      animation-range: entry 0% entry 75%;
     }
     .library {
       animation: show-library linear both;
       animation-timeline: --products;
-      animation-range: entry 0% entry 36%;
+      animation-range: entry 0% entry 68%;
     }
   }
 }
@@ -1395,4 +1400,365 @@ html {
 }
 .nearShop a {
   color: var(--a);
+}
+.page4 .body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.page4 .box,
+.page4 .stats,
+.page4 .title,
+.page4 .grid,
+.page4 .body > p {
+  margin: 0;
+}
+.page4 .title {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.page4 .stat strong {
+  color: #202024;
+}
+.page4 .stat:first-child strong,
+.insight svg {
+  color: var(--a);
+}
+.page4 .bar strong {
+  float: right;
+  font-weight: 500;
+}
+.page4 .bar i {
+  background: var(--a);
+}
+.page4 .bar {
+  padding: 10px 0;
+}
+.page4 .box {
+  min-width: 0;
+}
+.sourceSwitch {
+  display: flex;
+  border-radius: 24px;
+  padding: 4px;
+  background: #eaeaea;
+}
+.sourceSwitch button {
+  padding: 7px 13px;
+}
+.sourceSwitch [aria-pressed="true"] {
+  color: var(--a);
+  background: white;
+  box-shadow: 0 2px 6px #0001;
+}
+.demoNotice {
+  background: #fff0e2;
+  padding: 12px 16px;
+  border-radius: 12px;
+  color: #844407;
+}
+.insight {
+  background: linear-gradient(110deg, #fff4f2, white 65%);
+  border-color: #f1d9d6;
+}
+.insight p {
+  font-size: 16px;
+  margin-bottom: 0;
+}
+#advice:not(:empty) {
+  white-space: pre-line;
+  line-height: 2;
+  margin-top: 14px;
+  border-top: 1px solid #eee;
+  padding-top: 14px;
+}
+.leads {
+  max-height: 380px;
+  overflow: auto;
+  margin-top: 12px;
+}
+.lead {
+  padding: 14px 4px;
+  border-top: 1px solid #eee;
+  overflow-wrap: anywhere;
+}
+.lead p {
+  margin: 4px 0;
+}
+.lead small,
+.page4 small {
+  color: #69696f;
+}
+.plan h2 {
+  margin-top: 20px;
+  font-size: 18px;
+}
+.plan h3 {
+  margin-top: 16px;
+}
+.refCard .token {
+  float: left;
+  margin: 0 12px 8px 0;
+}
+.refCard small {
+  display: block;
+  clear: both;
+  color: #626269;
+  line-height: 1.65;
+}
+.refCard .cite {
+  display: block;
+  text-align: left;
+}
+.stageTable {
+  display: grid;
+  grid-template-columns: 1.45fr 0.75fr 1fr 1fr;
+  align-items: center;
+  text-align: center;
+  font-size: 13px;
+  margin-top: 16px;
+}
+.stageTable > * {
+  border-top: 1px solid #eee;
+  line-height: 38px;
+  padding: 0;
+}
+.stageTable button,
+.stageTable b:first-child {
+  text-align: left;
+  border-radius: 0;
+  justify-content: flex-start;
+  color: var(--a);
+}
+.stageTable b:first-child {
+  color: inherit;
+}
+
+.fields :is(input, select),
+.params input,
+.page4 .title :is(input, select) {
+  height: 44px;
+  min-width: 0;
+}
+.fields.twoFields,
+.params {
+  align-items: end;
+}
+.quoteGrid {
+  align-items: stretch;
+  margin-top: 16px;
+}
+.quoteGrid > section:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.quoteGrid .box {
+  margin: 0;
+}
+.quoteGrid > section:first-child > .box:has(.twoFields) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.quoteGrid > section:first-child > .box > .twoFields {
+  flex: 1;
+  align-content: space-evenly;
+}
+.quoteGrid > section:first-child > p.box {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+.budgetPanel {
+  position: relative;
+}
+.refCard .token {
+  margin: 0 0 10px;
+}
+.refCard .acts {
+  margin-top: 12px;
+}
+.page4 .grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 1120px) {
+  .quoteGrid {
+    gap: 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .page4 .grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .quoteGrid .twoFields:first-child {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .consultStage {
+      padding-bottom: 14svh;
+      background: linear-gradient(white 80%, var(--bg));
+      margin-inline: calc((100% - 100vw) / 2);
+      padding-inline: calc((100vw - 100%) / 2);
+    }
+    .consultStage .hero {
+      animation: consult-exit linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 40svh;
+    }
+    @keyframes consult-exit {
+      from {
+        translate: 0 0;
+        opacity: 1;
+      }
+      to {
+        translate: 0 14svh;
+        opacity: 0.72;
+      }
+    }
+  }
+}
+.opTabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 6px;
+}
+.opTabs button {
+  flex: 1;
+  white-space: nowrap;
+  padding: 12px;
+  border-radius: 11px;
+  font-weight: 500;
+}
+.opTabs [aria-pressed="true"],
+.mapDot[aria-pressed="true"] {
+  background: var(--a);
+  color: white;
+}
+.opCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.opCard p,
+.opCard h3 {
+  margin: 0;
+}
+.opCard strong {
+  font-size: 23px;
+  color: var(--a);
+}
+.opCard > :last-child {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.opCard meter {
+  width: 100%;
+  height: 12px;
+}
+.opCard meter::-webkit-meter-optimum-value {
+  background: #da2630;
+}
+.opEmpty {
+  grid-column: 1/-1;
+  text-align: center;
+  color: var(--m);
+}
+.opColumns {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  gap: 20px;
+}
+.areaPick {
+  width: 100%;
+  justify-content: space-between;
+  padding: 16px 12px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.areaPick span {
+  flex: none;
+  font-size: 13px;
+}
+.areaPick[aria-pressed="true"] {
+  color: var(--a);
+  background: var(--rose);
+}
+.opMap {
+  position: relative;
+  height: clamp(260px, 35vh, 390px);
+  border-radius: 16px;
+  background: #e9efeb;
+  margin: 18px 0 8px;
+  overflow: hidden;
+}
+.opMap svg {
+  width: 100%;
+  height: 100%;
+}
+.mapDot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: white;
+  border-radius: 26px;
+  box-shadow: 0 3px 10px #0002;
+  white-space: nowrap;
+  font-size: 13px;
+}
+#coverage img {
+  width: 100%;
+  border-radius: 14px;
+}
+#caseForm {
+  margin-top: 15px;
+}
+#caseForm textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 5px;
+}
+#caseForm input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--a);
+}
+#modal:has(#caseForm) details {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .opColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opTabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .opTabs button {
+    font-size: 13px;
+    padding: 10px 4px;
+  }
+  .mapDot {
+    font-size: 12px;
+    padding: 8px;
+  }
 }

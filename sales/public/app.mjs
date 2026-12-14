@@ -1,4 +1,12 @@
-import { guide, unknown } from "./guide.mjs";
+import {
+  requiresReview,
+  demandGroups,
+  districts,
+  profile,
+  summarize,
+  samples,
+} from "./insights.mjs";
+import { guide, unknown, guidance } from "./guide.mjs";
 import { products as P, find, quote, value } from "./core.mjs";
 import icons from "./icons.mjs";
 const $ = (s) => document.querySelector(s),
@@ -437,7 +445,7 @@ function render() {
   if (view === 3) {
     summary();
   }
-  if (view === 4) measure();
+  if (view === 4 && !demo && !boardTab) measure();
   save();
 }
 function sourceInfo() {
@@ -467,7 +475,7 @@ const prompts = [
 ];
 function home() {
   return (
-    '<section class="hero ' +
+    '<div class="consultStage"><section class="hero ' +
     (c.chat.length || busy ? "talk" : "") +
     '">' +
     (!c.chat.length && !busy
@@ -509,6 +517,7 @@ function home() {
                   const p = find(id);
                   return (
                     '<div class="refCard">' +
+                    token(p) +
                     btn(
                       "[" +
                         (i + 1) +
@@ -521,7 +530,13 @@ function home() {
                       'data-detail="' + id + '"',
                       "cite",
                     ) +
+                    "<p>" +
+                    E(p.benefit) +
+                    "</p><small>使用提示 · " +
+                    E(p.note) +
+                    "</small>" +
                     refs(p) +
+                    actions(p) +
                     "</div>"
                   );
                 })
@@ -559,7 +574,7 @@ function home() {
       'data-act="browse"',
       "plain browse",
     ) +
-    "</section>" +
+    "</section></div>" +
     (c.chat.at(-1)?.ids.length
       ? '<div class="title"><h2>本轮相关产品</h2>' +
         btn("查看对比 →", 'data-go="2"') +
@@ -698,7 +713,7 @@ function finishFollow(target, previous) {
 function clarify(target, q, turns, f, ai = false) {
   target.chat.push({
     q,
-    a: f.reason + "\n" + f.question,
+    a: (ai ? f.reason : guidance(f, turns, P)) + "\n" + f.question,
     ids: [],
     follow: { ...f, turns },
     ai,
@@ -711,9 +726,18 @@ async function ask(q) {
   if (busy || !q.trim()) return;
   const target = c;
   const last = target.chat.at(-1);
-  const previous = last?.follow;
+  const extra = last?.missing;
+  const resumes =
+    extra &&
+    (extra.options.includes(q.trim()) ||
+      (["area", "floor", "wall", "areaType"].includes(extra.key) &&
+        /^(?:墙面|地面|净面积|涂刷面积|实际|约|是|共|\s)*\d+(?:\.\d+)?\s*(?:平米?|平方米|㎡|m²|m2)?$/.test(
+          q,
+        )));
+  const previous = last?.follow || (resumes ? extra : null);
   const switched =
     previous &&
+    !previous.options.includes(q) &&
     (/^(请根据以下条件|请比较|换个问题|另外|改问|不问|再问)/.test(q) ||
       /区别|对比|差异/.test(q) ||
       (/多少钱|怎么卖|推荐|怎么选|怎么办/.test(q) &&
@@ -732,14 +756,22 @@ async function ask(q) {
   const asked = pending?.asked || [];
   const f = guide(turns);
   draft = "";
-  if (f && !asked.includes(f.key) && !skipped && asked.length < 4) {
+  if (f && !asked.includes(f.key) && !skipped && asked.length < 2) {
     if (!switched) finishFollow(target, previous);
     return clarify(target, q, turns, { ...f, asked: [...asked, f.key] });
   }
   const active = target.chat
     .filter((m) => !m.human && !m.follow && !m.cancelled)
     .slice(-3);
-  const stop = skipped || !!f || asked.length >= 4;
+  const stop =
+    skipped ||
+    unknown.test(q) ||
+    !!f ||
+    asked.length >= 2 ||
+    /区别|对比|原理|优点|是什么|有哪些|说明书|怎么用|使用要点|注意事项/.test(
+      turns[0],
+    );
+  const remaining = f || (skipped ? pending : null);
   busy = true;
   render();
   let obj,
@@ -769,6 +801,9 @@ async function ask(q) {
         本轮补充: turns.slice(1),
         上一追问: pending?.question,
         结束追问: stop,
+        回答方式:
+          "先给出已知结论和可执行建议。资料不足时区分已知与假设，说明还缺什么。结束追问时给出分情况建议，不再提问，不虚构数量或单价。",
+        尚缺条件: remaining?.need,
         已询问: asked,
         问题: q,
       }),
@@ -784,16 +819,23 @@ async function ask(q) {
       (!statedSpecific(turns) && pending && pending.key !== "pack")
     ) {
       obj = {
-        answer:
-          "当前无法联网复核选型。请保留已确认条件，通过场景选品筛选，或请店员核实后再报价。",
+        answer: remaining
+          ? guidance(remaining, turns, P) +
+            " 暂缺" +
+            remaining.need +
+            "，以上仅作初步参考。"
+          : "可按已确认的部位和基层在场景选品中筛选，核对产品适用范围后再报价。",
         ids: [],
-        need: pending?.need || "需确认选型",
+        need: remaining?.need || "需确认选型",
       };
     }
   }
   busy = false;
   if (target.human || !db.records.includes(target)) return render();
-  if (!skipped && !f && !switched) finishFollow(target, previous);
+  if (!skipped && !switched && f?.key !== pending?.key)
+    finishFollow(target, previous);
+  if (remaining && !target.needs.includes(remaining.need))
+    target.needs.push(remaining.need);
   if (ai && !stop && obj.question && obj.need && !asked.includes(obj.need)) {
     return clarify(
       target,
@@ -810,7 +852,12 @@ async function ask(q) {
       true,
     );
   }
-  target.chat.push({ q, a: obj.answer, ids: obj.ids, ai, turns });
+  if (stop && remaining && !obj.answer.includes(remaining.need))
+    obj.answer += "\n补充" + remaining.need + "后，可以进一步核对。";
+  const missing = remaining
+    ? { ...remaining, turns, asked: [...new Set([...asked, remaining.key])] }
+    : undefined;
+  target.chat.push({ q, a: obj.answer, ids: obj.ids, ai, turns, missing });
   target.seen = [...new Set([...target.seen, ...obj.ids])];
   if (obj.need && !skipped && !target.needs.includes(obj.need))
     target.needs.push(obj.need);
@@ -1069,6 +1116,7 @@ function add(id) {
   invalidate();
   view = 3;
   render();
+  scrollTo(0, 0);
   toast("已加入报价，请确认用量与价格");
 }
 function invalidate() {
@@ -1152,7 +1200,7 @@ function budget() {
         );
       })
       .join("") || '<p class="box">请选择产品添加到预算单。</p>') +
-    '</section><section class="box stick"><h2>材料预算</h2>' +
+    '</section><section class="box budgetPanel"><div class="stick"><h2>材料预算</h2>' +
     [...new Set(c.lines.map((l) => l.id))]
       .map(
         (id) =>
@@ -1169,8 +1217,9 @@ function budget() {
       .join("") +
     '<div id="summary"></div>' +
     btn(icon("Check") + "保存预算", 'id="saveQuote"', "primary full") +
+    btn("生成施工方案", 'data-act="solution"', "light full") +
     btn(icon("Printer") + "打印 / 存为 PDF", 'data-act="print"', "sub full") +
-    "</section></div>"
+    "</div></section></div>"
   );
 }
 function totals() {
@@ -1240,6 +1289,46 @@ function summary() {
   $('[data-act="print"]').disabled = !!r.issue;
 }
 const moneyRange = (r) => (r.hi == null ? "待确认" : range(r.lo, r.hi));
+function planIntro() {
+  const l = profile(c);
+  const requirements = [
+    ...l.types,
+    l.area,
+    l.budget && "预算 " + l.budget + " 元",
+    ...l.tags,
+    c.base !== "未确认" && c.base,
+    c.memo,
+  ].filter(Boolean);
+  const checks = [
+    ...new Set(
+      [
+        ...c.needs,
+        c.chat.at(-1)?.follow?.need,
+        !l.types.length && "施工场景",
+        c.base === "未确认" && "基层状况",
+        ...c.lines
+          .filter(
+            (line) => l.types.length && !l.types.includes(find(line.id).scene),
+          )
+          .map((line) => find(line.id).name + " 的场景适配性"),
+      ].filter(Boolean),
+    ),
+  ];
+  return (
+    (c.shop
+      ? "<p>所选网点 · " +
+        E(c.shop.name) +
+        "　" +
+        E(c.shop.phones.join(" / ") || "电话未公开") +
+        "（高德地图，需核实）</p>"
+      : "") +
+    "<h2>项目需求</h2><p>" +
+    E(requirements.join(" · ") || "按下方材料清单复核现场条件") +
+    "</p>" +
+    (checks.length ? "<p>开工前待确认：" + E(checks.join("、")) + "</p>" : "") +
+    "<h2>施工与验收</h2><p>① 核实基层、施工部位和净面积，确认材料相容性。<br>② 按各产品说明书核对配比、用量和施工间隔，先做小面积试验。<br>③ 按产品要求养护，按项目验收要求检查后再进入下一工序。</p><h2>材料清单与使用要点</h2>"
+  );
+}
 function printQuote() {
   $("#print").textContent = "";
   const r = totals();
@@ -1249,13 +1338,14 @@ function printQuote() {
     return;
   }
   $("#print").innerHTML =
-    "<h1>雨虹智销 · 材料预算单</h1><p>" +
+    "<h1>雨虹智销 · 施工方案与材料预算单</h1><p>" +
     date() +
     "　" +
     E(c.region || "地区未确认") +
     "　单号 " +
     c.id.slice(0, 6) +
     "</p>" +
+    planIntro() +
     r.items
       .map(
         (g) =>
@@ -1263,7 +1353,11 @@ function printQuote() {
           g.p.name +
           "　" +
           g.p.size +
-          "</h3>" +
+          "</h3><p>" +
+          E(g.p.benefit) +
+          " · " +
+          E(g.p.note) +
+          "</p>" +
           c.lines
             .filter((l) => l.id === g.p.id)
             .map(
@@ -1312,19 +1406,238 @@ const tags = [
   "年模型费 ¥",
   "年维护费 ¥",
 ];
+let demo = false;
+const boardRows = () => (demo ? samples(date()) : records());
+function leadCard(l) {
+  const { r, types, tags, stage, region, area, budget, action } = l;
+  return `<article class="lead"><div class="row"><strong>${E(types.join(" / ") || "场景待确认")}</strong><small>${stage} · ${E(r.id.slice(0, 6))}</small>${demo ? "" : btn(action + " ↗", 'data-open="' + r.id + '"', "light right")}</div>
+ <p>${E([region || "地区待确认", area, budget && "预算 " + budget + " 元", ...tags].filter(Boolean).join(" · "))}</p>
+ <small>${E(
+   r.chat
+     .map((m) => m.q)
+     .filter(Boolean)
+     .join(" / ")
+     .slice(0, 160) ||
+     r.memo ||
+     "来自选品或报价操作",
+ )}</small>
+ <p>${E([...new Set(r.lines.map((l) => find(l.id)?.name))].join("、"))} ${r.saved ? moneyRange(r.saved) : ""} ${demo ? "建议：" + action : ""}</p>
+ ${demo ? (r.contacted ? "已跟进" : "未跟进") : btn(r.contacted ? "已跟进 · 撤销" : "标记已跟进", 'data-contact="' + r.id + '"', "sub")}</article>`;
+}
+let boardTab = 0,
+  regionIndex = 0;
+const tabs = ["经营总览", "AI 需求洞察", "渠道机会地图", "解决方案案例库"];
+function emptyPanel(text) {
+  return '<section class="box opEmpty">' + text + "</section>";
+}
+function demandView(rows) {
+  const groups = demandGroups(rows);
+  return `<section class="box insight"><div class="title"><h2>${icon("Sparkles")} 需求机会分析</h2>${rows.length ? btn("生成 DeepSeek 建议", 'data-act="insight"', "primary") : ""}</div>
+ <p>${groups.length} 类需求 · ${rows.filter(requiresReview).length} 单待核实或案例未解决（去重）</p><small>按提问和备注中的关键词归类，一单可涉及多项。主题可重叠，请勿累加。待核实标记属于整单，不代表产品缺陷。仅向模型发送分类和汇总数字。</small><div id="advice" aria-live="polite"></div></section>
+ <div class="grid two">${groups
+   .map(
+     (
+       g,
+       i,
+     ) => `<section class="box opCard"><div class="title"><h2>${g.name}</h2><span class="badge">建议对接 · ${g.owner}</span></div>
+ <p><strong>${g.rows.length}</strong> 单提及　其中 ${g.pending} 单待核实或未解决</p>
+ <meter min="0" max="${rows.length}" value="${g.rows.length}"></meter>
+ <p>${g.action}</p>${btn("查看咨询证据 ↗", 'data-demand="' + i + '"', "sub")}</section>`,
+   )
+   .join("")}</div>
+ ${groups.length ? "" : emptyPanel("当前没有可归类的需求。可在咨询中记录客户关心的价格、包装、施工或供货问题。")}
+ ${insights(rows, true)}`;
+}
+function areaPanel(rows) {
+  const groups = districts(rows);
+  if (!groups[regionIndex]) regionIndex = 0;
+  const g = groups[regionIndex];
+  const unmatched = rows.length - groups.reduce((n, x) => n + x.rows.length, 0);
+  return `<div class="opColumns"><section class="box"><h2>区域需求</h2><p>按未标记跟进单数排序 · ${unmatched} 单未识别地区</p>
+ ${groups.map((x, i) => `<button class="areaPick" data-area-pick="${i}" aria-pressed="${i === regionIndex}"><b>${E(x.name)}</b><span>${x.rows.length} 单 · 未跟进 ${x.waiting}</span></button>`).join("") || "请在智能报价中填写地区并添加材料。"}</section>
+ <section class="box">${
+   g
+     ? `<div class="title"><h2>${E(g.name)} · 服务机会</h2>${btn("查看咨询 ↗", 'data-area-rows="1"')}</div><p>咨询 ${g.rows.length} 单　已存预算 ${g.saved} 单　未标记跟进 ${g.waiting} 单</p>
+ ${g.waiting ? "建议优先核实未跟进单的到店意愿，再确认服务范围。" : "已全部标记跟进，建议回访核实服务结果。"}
+ ${demo ? demoMap(groups) : `<p>查询时仅将下方地点发送给高德，可修改为商圈或街道。结果最多 6 个，不能代表授权网点总量或库存。</p><label>地图查询中心<input id="areaQuery" maxlength="100" value="${E(/^(亦庄|旧宫|马驹桥|张家湾|大杜社)$/.test(g.name) ? "北京" + g.name : g.name)}"></label>${btn("查询高德附近网点", 'data-act="coverage"', "primary full")}<div id="coverage" aria-live="polite"></div>`}`
+     : "暂无区域数据。切换模拟演示可查看示意地图。"
+ }</section></div>`;
+}
+function demoMap(groups) {
+  return `<div class="opMap"><svg viewBox="0 0 480 250" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20Q240 70 150 260" fill="none" stroke="#baddec" stroke-width="15"/><path d="M-10 210L510 40M120 -10L300 260M0 20L510 205M400 0L310 250" stroke="white" stroke-width="8"/><path d="M0 140L480 90M80 0L390 250" stroke="#ffdeaa" stroke-width="5"/></svg>
+ ${groups.map((x, i) => `<button class="mapDot" data-area-pick="${i}" aria-pressed="${regionIndex === i}" style="left:${{ 亦庄: 54, 旧宫: 23, 马驹桥: 70 }[x.name]}%;top:${{ 亦庄: 46, 旧宫: 22, 马驹桥: 77 }[x.name]}%">${x.name} · ${x.rows.length} 单</button>`).join("")}</div><small>模拟区域示意图 · 非真实地理位置</small><p>模拟服务网点 ${{ 亦庄: 6, 旧宫: 4, 马驹桥: 1 }[groups[regionIndex].name]} 个 · 仅用于演示</p>`;
+}
+async function coverage(b) {
+  const address = $("#areaQuery").value.trim(),
+    target = $("#coverage");
+  if (!address) return toast("请填写查询中心");
+  b.disabled = true;
+  target.textContent = "正在查询高德地图…";
+  try {
+    const data = await (
+      await fetch("/nearby?address=" + encodeURIComponent(address))
+    ).json();
+    if (!target.isConnected || $("#areaQuery").value.trim() !== address) return;
+    if (!data.shops) {
+      target.textContent = data.error || "暂时无法查询";
+      return;
+    }
+    target.innerHTML = `<p>${E(data.label)} · 10 公里内返回 ${data.shops.length} 个相关网点</p>${data.image ? '<img alt="高德地图 · A 为查询中心" src="' + E(data.image) + '">' : "地图未加载"}
+ ${data.shops.map((p, i) => `<div class="nearShop"><b>${i + 1} · ${E(p.name)}</b>　直线 ${fmt(p.distance / 1000, 1)} 公里<p>${E(p.address)}</p>${p.phones.map((n) => `<a href="tel:${E(n)}">${E(n)}</a>`).join("　") || "未公开电话"}</div>`).join("") || "无匹配结果，请调整查询中心或人工核查。"}`;
+  } catch {
+    target.textContent = "高德查询失败，请稍后重试";
+  } finally {
+    b.disabled = false;
+  }
+}
+function caseTitle(r) {
+  return (
+    r.caseNote?.title ||
+    r.chat[0]?.q ||
+    r.memo ||
+    r.lines.map((l) => find(l.id).name).join("、") ||
+    r.scene
+  );
+}
+function caseState(r) {
+  return !r.caseNote ? "待建档" : r.caseNote.approved ? "已审核" : "待复核";
+}
+function caseLibrary(rows) {
+  const notes = rows.filter((r) => r.caseNote);
+  return `<section class="box"><div class="title"><h2>案例库 · ${notes.length} 条已建档</h2><div class="row"><input id="caseSearch" placeholder="搜索问题、场景或方案" aria-label="搜索案例"><select id="caseState" aria-label="案例状态"><option>全部状态</option><option>待建档</option><option>待复核</option><option>已审核</option></select></div></div><p>${demo ? "示例只读，不可用于本机咨询。" : "由本机操作人记录和确认，仅已解决并审核的案例可复制复用。清空咨询会同时删除关联案例。"} 按原咨询创建日筛选。</p></section><div class="grid two" id="caseList">${caseList(rows)}</div>`;
+}
+function caseList(rows, q = "", state = "全部状态") {
+  return (
+    [...rows]
+      .sort((a, b) => Number(!!b.caseNote) - Number(!!a.caseNote))
+      .filter(
+        (r) =>
+          (state === "全部状态" || caseState(r) === state) &&
+          [
+            caseTitle(r),
+            ...profile(r).types,
+            ...r.chat.map((m) => m.q),
+            ...Object.values(r.caseNote || {}),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.trim().toLowerCase()),
+      )
+      .map((r) => {
+        const n = r.caseNote;
+        return `<article class="box opCard"><div class="row"><span class="badge">${demo ? "模拟 · " : ""}${caseState(r)}</span>${E(n?.result || "")}<small class="right">${r.day} · ${E(r.id.slice(0, 6))}</small></div><h3>${E(caseTitle(r))}</h3><p>${E(n?.solution || profile(r).types.join("、") || "现场条件待补充")}</p><div class="row">${btn(demo ? "查看示例" : n ? "查看与复核" : "从咨询建档", 'data-case-id="' + r.id + '"', "sub")}${!demo && n?.approved ? btn("复制方案", 'data-reuse="' + r.id + '"', "light") : ""}</div></article>`;
+      })
+      .join("") || emptyPanel("没有匹配的记录。可从咨询单创建案例。")
+  );
+}
+function caseEditor(r) {
+  const n = r.caseNote || {};
+  const source =
+    r.chat
+      .map((m) => m.q)
+      .filter(Boolean)
+      .join(" / ") ||
+    r.memo ||
+    caseTitle(r);
+  const initial =
+    r.chat.filter((m) => !m.follow && !m.human).at(-1)?.a || "暂无初步答复";
+  const fields = [
+    ["title", "案例标题", caseTitle(r)],
+    [
+      "conditions",
+      "适用条件及限制",
+      [...profile(r).types, r.memo].filter(Boolean).join("、"),
+    ],
+    ["revision", "人工复核意见", ""],
+    ["solution", "最终方案", ""],
+  ];
+  const evidence = `<details><summary>咨询原文与初步答复</summary><p>${E(source)}</p><p>${E(initial)}</p></details>`;
+  if (demo)
+    return modal(
+      "模拟案例 · 只读",
+      evidence +
+        fields
+          .map(([k, t]) => `<h3>${t}</h3><p>${E(n[k] || "待建档")}</p>`)
+          .join("") +
+        E(n.result),
+    );
+  modal(
+    "解决方案案例",
+    evidence +
+      `<form id="caseForm" class="fields" data-id="${r.id}">${fields.map(([k, t, v]) => `<label>${t}<textarea required name="${k}" maxlength="1800" rows="${k === "solution" ? 4 : 2}">${E(n[k] ?? v)}</textarea></label>`).join("")}<label>现场反馈${select('name="result"', ["待观察", "已解决", "未解决"], n.result || "待观察")}</label><label class="row"><input type="checkbox" name="approved">我已复核适用条件与结果，确认可以复用</label><small>修改后需重新确认。该操作仅记录本机审核声明。</small><button type="submit" class="primary">保存案例</button></form>`,
+  );
+}
+
+function insights(rows, detail = false) {
+  const { leads, metrics: m } = summarize(rows);
+  const rank = (title, key) =>
+    `<section class="box"><h2>${title}</h2><small>每单每项计一次，可多选 · 点击查看原始需求</small>${m[key].map(([tag, n]) => `<button class="bar" data-segment="${tag}">${tag} <strong>${n} 单 · ${fmt((n * 100) / rows.length)}%</strong><i style="width:${(n * 100) / rows.length}%"></i></button>`).join("") || "<p>尚无明确提及</p>"}</section>`;
+  const top = m.场景[0],
+    focus = m.关注点[0];
+  const intro = `<section class="box insight"><div class="title"><h2>${icon("Sparkles")} AI 经营洞察</h2>${rows.length ? btn("生成 DeepSeek 建议", 'data-act="insight"', "primary") : ""}</div>
+ <small>${demo ? "模拟数据" : "本机记录"} · 本地规则摘要 · 生成建议仅发送下列汇总统计，不含原文和联系方式</small>
+ <p>${rows.length ? [top ? top[0] + " 提及最多（" + top[1] + " 单）" : "暂无明确场景", focus && "主要关注" + focus[0] + "（" + focus[1] + " 单）", "场景待确认 " + m.未明确场景 + " 单", "报价未保存 " + m.报价未保存 + " 单", "待核实 " + m.待核实单 + " 单", "已跟进 " + m.已跟进 + " 单"].filter(Boolean).join("，") + "。" : "暂无记录。完成一次咨询或切换到模拟演示。"}</p>
+ <div id="advice" aria-live="polite"></div></section>
+ `;
+  return (
+    (detail ? "" : intro) +
+    `<div class="grid two">${rank("施工场景", "场景")}${rank("客户关注点", "关注点")}</div>
+ ${m.场景报价.length ? `<section class="box"><h2>各场景报价进度</h2><small>按当前单据状态统计，多场景单会分别计入。点场景查看明细。</small><div class="stageTable"><b>场景</b><b>咨询</b><b>已加材料</b><b>已存预算</b>${m.场景报价.map((g) => `<button class="plain" data-segment="${g.场景}">${g.场景} ↗</button><span>${g.咨询}</span><span>${g.已加材料}</span><span>${g.已存预算}</span>`).join("")}</div></section>` : ""}
+ <section class="box"><div class="title"><h2>需求跟进 · ${leads.length} 单</h2><select id="stage" aria-label="筛选需求阶段">${["全部阶段", "未跟进", "已跟进", "咨询中", "对比中", "报价中", "已存预算"].map((s) => "<option>" + s + "</option>").join("")}</select></div>
+ <small>从提问、选品条件和预算单提取，可能有误。阶段按已有操作划分，不代表购买意向或成交。</small><div class="leads" id="leads">${leads.map(leadCard).join("") || "<p>暂无需求记录</p>"}</div></section>`
+  );
+}
+async function generateAdvice(b) {
+  const target = $("#advice");
+  b.disabled = true;
+  target.textContent = "正在分析当前样本…";
+  try {
+    const response = await fetch("/insight", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        来源: demo ? "模拟" : "本机",
+        ...summarize(boardRows()).metrics,
+        ...(boardTab === 1
+          ? {
+              去重待核实或未解决: boardRows().filter(requiresReview).length,
+              需求主题: demandGroups(boardRows()).map((g) => [
+                g.name,
+                g.rows.length,
+              ]),
+              要求: "按需求主题分析待核实情况，列出建议核实的缺口和对接部门，每项数字为提及单数，同单可能同时提及多个主题，禁止相加。仅引用已提供的去重总数，禁止虚构分组待核实数，不得断言产品缺陷。",
+            }
+          : {}),
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.answer) throw Error();
+    target.textContent = "DeepSeek 建议 · 供复核\n" + data.answer;
+  } catch {
+    target.textContent =
+      "模型暂不可用，以上为本地统计。请优先核实未明确的场景与未保存报价。";
+  } finally {
+    b.disabled = false;
+  }
+}
+
 function board() {
-  let rows = records(),
+  let rows = boardRows(),
     ai = rows.filter((r) => r.chat.some((m) => m.ai)),
     hot = P.map((p) => [p, rows.filter((r) => r.seen.includes(p.id)).length])
       .filter((x) => x[1])
       .sort((a, b) => b[1] - a[1]);
   const issues = [...new Set(rows.flatMap((x) => x.needs))];
+  const headingHTML = `<div class="title"><h1>经营看板</h1><div class="row">${demo ? "" : '<input type="date" aria-label="咨询创建日期" id="day" value="' + day + '">' + btn("全部日期", 'data-act="all"')}
+    <div class="sourceSwitch">${["本机记录", "模拟演示"].map((t, i) => btn(t, 'data-mode="' + i + '" aria-pressed="' + (!!i === demo) + '"', "plain")).join("")}</div></div></div>
+    <p class="${demo ? "demoNotice" : ""}">${demo ? "模拟演示 · 24 条虚构样本，仅展示分析方法，不计入本机记录。" : "本机实际操作 · 含测试咨询，按创建日和单号统计。AI 应答不代表独立解决，预算不代表成交。"}</p><div class="opTabs">${tabs.map((x, i) => btn(x, 'data-tab="' + i + '" aria-pressed="' + (boardTab === i) + '"', "plain")).join("")}</div>`;
+  if (boardTab)
+    return (
+      headingHTML + [null, demandView, areaPanel, caseLibrary][boardTab](rows)
+    );
   return (
-    '<div class="title"><h1>经营看板</h1><div class="row"><input type="date" aria-label="咨询创建日期" id="day" value="' +
-    day +
-    '">' +
-    btn("全部日期", 'data-act="all"') +
-    '</div></div><p>本机实际记录 · 按咨询创建日和唯一单号统计。生成预算不代表成交。</p><div class="stats">' +
+    headingHTML +
+    '<div class="stats">' +
     [
       ["咨询单", rows.length],
       ["AI 应答单", ai.length],
@@ -1346,21 +1659,24 @@ function board() {
       )
       .join("") +
     "</div>" +
-    trialPanel() +
-    '<section class="box"><div class="title"><h2>AI 试点收益测算</h2><span class="badge">假设模拟 · 可修改</span></div><p>与上方记录分开计算。试点时请用同一组任务的平均完成时间，包含人工核对与改错。</p><div class="calc"><div class="params">' +
-    tags
-      .map(
-        (x, i) =>
-          "<label>" +
-          x +
-          '<input type="number" min="0" step="any" data-param="' +
-          i +
-          '" value="' +
-          E(db.params[i]) +
-          '"></label>',
-      )
-      .join("") +
-    '</div><div id="effect"></div></div></section>' +
+    insights(rows) +
+    (demo
+      ? ""
+      : trialPanel() +
+        '<section class="box"><div class="title"><h2>AI 试点收益测算</h2><span class="badge">假设模拟 · 可修改</span></div><p>与上方记录分开计算。试点时请用同一组任务的平均完成时间，包含人工核对与改错。</p><div class="calc"><div class="params">' +
+        tags
+          .map(
+            (x, i) =>
+              "<label>" +
+              x +
+              '<input type="number" min="0" step="any" data-param="' +
+              i +
+              '" value="' +
+              E(db.params[i]) +
+              '"></label>',
+          )
+          .join("") +
+        '</div><div id="effect"></div></div></section>') +
     '<div class="grid two"><section class="box"><h2>产品关注度</h2><p>按咨询中被返回、对比或报价的单数统计</p>' +
     hot
       .slice(0, 6)
@@ -1378,7 +1694,7 @@ function board() {
       )
       .join("") +
     (hot.length ? "" : "<small>尚无产品记录</small>") +
-    '</section><section class="box"><h2>待核实需求</h2><p>点击回看原始咨询，可人工标记解决</p>' +
+    '</section><section class="box"><h2>待核实需求</h2><p>点击查看咨询明细，本机事项可人工标记解决</p>' +
     issues
       .map((t) =>
         btn(
@@ -1584,6 +1900,7 @@ document.addEventListener("click", (ev) => {
   if (a === "useRegion") {
     $("#modal").close();
     const region = $('[data-field="region"]');
+    c.shop = $("#mapResults").shops?.[d.shop];
     region.value = d.region;
     region.dispatchEvent(new Event("input", { bubbles: true }));
     return;
@@ -1663,19 +1980,96 @@ document.addEventListener("click", (ev) => {
   if (a === "close") return $("#modal").close();
   if (a === "sources") return sourceInfo();
   if (a === "history") return history();
+  if (d.tab != null) {
+    boardTab = +d.tab;
+    regionIndex = 0;
+    render();
+    scrollTo(0, 0);
+    return;
+  }
+  if (d.areaPick != null) {
+    regionIndex = +d.areaPick;
+    render();
+    return;
+  }
+  if (a === "coverage") return coverage(b);
+  if (d.demand != null || d.areaRows) {
+    const group = d.areaRows
+      ? districts(boardRows())[regionIndex]
+      : demandGroups(boardRows())[+d.demand];
+    return modal(
+      (demo ? "模拟 · " : "本机 · ") + group.name,
+      group.rows.map((r) => leadCard(profile(r))).join(""),
+    );
+  }
+  if (d.caseId) return caseEditor(boardRows().find((r) => r.id === d.caseId));
+  if (d.reuse && !demo) {
+    const note = boardRows().find((r) => r.id === d.reuse)?.caseNote;
+    if (note?.approved)
+      navigator.clipboard
+        .writeText(
+          note.title +
+            "\n适用条件：" +
+            note.conditions +
+            "\n方案：" +
+            note.solution,
+        )
+        .then(() => toast("已复制审核方案"))
+        .catch(() => toast("复制失败，请打开案例手动复制"));
+    return;
+  }
+  if (d.contact && !demo) {
+    const row = db.records.find((r) => r.id === d.contact);
+    if (!row) return;
+    row.contacted = !row.contacted;
+    save();
+    if ($("#modal").open) $("#modal").close();
+    if (!$("#stage")) return render();
+    const stage = $("#stage").value;
+    const offset = $("#leads").scrollTop;
+    render();
+    $("#stage").value = stage;
+    $("#stage").dispatchEvent(new Event("change", { bubbles: true }));
+    $("#leads").scrollTop = offset;
+    return;
+  }
+  if (d.mode != null) {
+    regionIndex = 0;
+    demo = d.mode === "1";
+    render();
+    return;
+  }
+  if (a === "insight") return generateAdvice(b);
+  if (d.segment) {
+    const selected = boardRows().filter((r) => {
+      const l = profile(r);
+      return [...l.tags, ...l.types].includes(d.segment);
+    });
+    return modal(
+      (demo ? "模拟 · " : "本机 · ") + d.segment,
+      selected.map((r) => leadCard(profile(r))).join(""),
+    );
+  }
+  const drill = (rows, title) =>
+    demo
+      ? modal(
+          "模拟 · " + title,
+          rows.map((r) => leadCard(profile(r))).join("") || "暂无样本",
+        )
+      : history(rows, title);
   if (d.hot)
-    return history(
-      records().filter((x) => x.seen.includes(d.hot)),
+    return drill(
+      boardRows().filter((x) => x.seen.includes(d.hot)),
       find(d.hot).name,
     );
   if (d.issue)
-    return history(
-      records().filter((x) => x.needs.includes(d.issue)),
+    return drill(
+      boardRows().filter((x) => x.needs.includes(d.issue)),
       d.issue,
     );
   if (d.stat != null)
-    return history(
-      records().filter(
+    return drill(
+      boardRows().filter(
         (x) =>
           [true, x.chat.some((m) => m.ai), x.saved, x.needs.length][+d.stat],
       ),
@@ -1700,7 +2094,18 @@ document.addEventListener("click", (ev) => {
   if (d.open) {
     $("#modal").close();
     c = db.records.find((x) => x.id === d.open);
-    view = c.lines.length ? 3 : 0;
+    demo = false;
+    boardTab = 0;
+    view = c.lines.length
+      ? 3
+      : c.chat.length
+        ? 0
+        : c.used
+          ? 1
+          : c.compare.length
+            ? 2
+            : 0;
+    scrollTo(0, 0);
     draft = "";
     matching = false;
     render();
@@ -1781,7 +2186,21 @@ document.addEventListener("click", (ev) => {
     return;
   }
   if (b.id === "saveQuote") return saveQuote();
+  if (a === "solution") {
+    const result = totals();
+    if (result.issue) return toast(result.issue);
+    printQuote();
+    modal(
+      "施工方案预览",
+      '<div class="plan">' +
+        $("#print").innerHTML +
+        "</div>" +
+        btn("打印 / 存为 PDF", 'data-act="print"', "primary full"),
+    );
+    return;
+  }
   if (a === "print") {
+    if ($("#modal").open) $("#modal").close();
     saveQuote();
     printQuote();
     window.print();
@@ -1812,10 +2231,12 @@ document.addEventListener("click", (ev) => {
   }
   if (a === "new" || a === "clear") {
     if (a === "clear") {
-      if (!confirm("确认清空全部本机咨询与报价记录？")) return;
+      if (!confirm("确认清空全部本机咨询、关联案例与报价记录？")) return;
       db.records = [];
       $("#modal").close();
     }
+    demo = false;
+    boardTab = 0;
     c = fresh();
     db.records = [c, ...db.records.filter(used)];
     view = 0;
@@ -1824,12 +2245,40 @@ document.addEventListener("click", (ev) => {
     toast("已新建咨询");
   }
   if (a === "all") day = "";
-  if (d.go != null) view = +d.go;
+  if (d.go != null) {
+    view = +d.go;
+    if (view !== 4) {
+      demo = false;
+      boardTab = 0;
+    }
+  }
   render();
   scrollTo(0, 0);
 });
 document.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (e.target.id === "caseForm" && !demo) {
+    const row = boardRows().find((r) => r.id === e.target.dataset.id);
+    if (!row) return;
+    const note = Object.fromEntries(new FormData(e.target));
+    for (const field of e.target.querySelectorAll("textarea")) {
+      if (!field.value.trim()) {
+        field.setCustomValidity("请补全案例信息");
+        field.reportValidity();
+        return;
+      }
+    }
+    note.approved = !!note.approved;
+    if (note.approved && note.result !== "已解决")
+      return (
+        e.target.elements.result.setCustomValidity("仅已解决案例可审核复用"),
+        e.target.reportValidity()
+      );
+    row.caseNote = note;
+    $("#modal").close();
+    render();
+    return;
+  }
   if (e.target.id === "trial") {
     const f = Object.fromEntries(new FormData(e.target));
     db.trials ??= [];
@@ -1852,6 +2301,23 @@ document.addEventListener("submit", (e) => {
 document.addEventListener("input", (e) => {
   const { id, dataset: d, value: v } = e.target;
   if (id === "mapQuery" && !e.isComposing) locateRegion(v, $("#mapResults"));
+  if (e.target.closest("#caseForm")) {
+    e.target.setCustomValidity("");
+    $("#caseForm").elements.result.setCustomValidity("");
+    return;
+  }
+  if (id === "caseSearch" || id === "caseState") {
+    $("#caseList").innerHTML = caseList(
+      boardRows(),
+      $("#caseSearch").value,
+      $("#caseState").value,
+    );
+    return;
+  }
+  if (id === "areaQuery") {
+    $("#coverage").replaceChildren();
+    return;
+  }
   if (id === "question") draft = v;
   if (id === "search") {
     term = v;
@@ -1863,6 +2329,7 @@ document.addEventListener("input", (e) => {
     measure();
   }
   if (d.field) {
+    if (d.field === "region" && e.isTrusted) delete c.shop;
     c[d.field] = v;
     if (view === 1) {
       c.used = true;
@@ -1890,7 +2357,21 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const { id, dataset: d, value: v } = e.target;
+  if (id === "stage") {
+    const leads = boardRows()
+      .map(profile)
+      .filter(
+        (l) =>
+          v === "全部阶段" ||
+          l.stage === v ||
+          (v === "已跟进" && l.r.contacted) ||
+          (v === "未跟进" && !l.r.contacted),
+      );
+    $("#leads").innerHTML = leads.map(leadCard).join("") || "该阶段暂无记录";
+    return;
+  }
   if (id === "day") {
+    regionIndex = 0;
     day = v;
     render();
   }
@@ -1965,6 +2446,7 @@ function locateRegion(value, target, delay = 700) {
         link;
       return;
     }
+    target.shops = data.shops;
     target.innerHTML =
       '<div class="row"><b>' +
       E(data.label) +
@@ -2001,7 +2483,9 @@ function locateRegion(value, target, delay = 700) {
             '">查看位置 ↗</a>' +
             btn(
               "选此位置",
-              'data-act="useRegion" data-region="' +
+              'data-shop="' +
+                i +
+                '" data-act="useRegion" data-region="' +
                 E(p.address || p.name) +
                 '"',
             ) +

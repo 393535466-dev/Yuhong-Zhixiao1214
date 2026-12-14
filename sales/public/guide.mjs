@@ -89,6 +89,33 @@ export function guide(turns) {
   const last = turns.at(-1),
     t = turns.join("，").replace(/\s+/g, "").toLowerCase();
   if (unknown.test(last) || turns.length > 5) return null;
+  if (/^(多少钱|价格|单价|怎么卖|有货吗)[？?。]*$/.test(t))
+    return follow("product", [
+      "产品名称",
+      "想查哪款产品？",
+      "同系列不同规格的单价会有差异，可以输入产品名、包装规格或商品编号。",
+      ["雨虹 100", "雨虹 200"],
+    ]);
+  if (
+    /^(怎么选|推荐一下|推荐一款|选哪个|哪款好|买什么|报价|有什么推荐)[？?。]*$/.test(
+      t,
+    )
+  )
+    return follow("scene");
+  if (/^(卫生间|厨房|屋顶|屋面|窗台|阳台|外墙|浴室)[？?。]*$/.test(t))
+    return follow("goal", [
+      "咨询目的",
+      "你想解决哪类问题？",
+      "新做防水、局部补漏和估算用量，需要的信息不同。",
+      ["新做防水", "漏水修补", "估算防水用量"],
+    ]);
+  if (
+    !/几桶|用量怎么算|报价|多少钱|推荐|怎么选|漏水|补漏/.test(t) &&
+    /什么是|是什么|怎么用|有哪些|优点|区别|原理|注意事项|施工步骤|使用方法|怎么施工|使用要点|保质期/.test(
+      t,
+    )
+  )
+    return null;
   const compare = /对比|区别|差异|分别|两种都看|两款都看|哪个好/.test(t);
   const price =
     /多少|几桶|几件|几袋|价格|报价|费用|用量|预算|算一下|多少钱|怎么卖|多重|单价/.test(
@@ -121,6 +148,7 @@ export function guide(turns) {
     return null;
   if (
     /雨虹200/.test(t) &&
+    !/多少遍|多久|多长时间/.test(t) &&
     price &&
     !/公斤|千克|kg|斤|大小桶|所有规格|有哪些规格|什么规格/.test(t)
   )
@@ -201,4 +229,61 @@ export function guide(turns) {
       return follow("areaType");
   }
   return null;
+}
+
+// Give a useful first step without assuming a site condition.
+export function guidance(f, turns, products) {
+  const text = turns.join("").replace(/\s/g, "");
+  const hints = {
+    scene:
+      "如果是补漏，先记录水迹位置和出现时间；如果是新做防水，先按室内、室外区分用途。",
+    part: "墙面和地面都做时，可以先看标注墙地通用的产品。只做局部修补，则要先确认漏点。",
+    base: "翻新时先区分保留旧砖还是拆到基层。保留瓷砖时，不能直接套用水泥基层的选材方案。",
+    roof: "屋面选材先看基层和是否长期外露。长期日晒的屋面要核对产品是否明确支持外露。",
+    window:
+      "窗框接缝要看密封材料，外墙大面则要看墙面防水材料。先找进水点，再考虑透明或有色款。",
+    leak: "水迹处不一定是漏点。可以先记录是使用水后、下雨后，还是持续出现水迹。",
+    tile: "普通陶瓷砖、低吸水率砖和大板的粘结要求不同，可以先查看包装标注的砖材和尺寸范围。",
+    joint: "湿区优先核对耐水性，日晒处还要核对耐候性。美缝不能代替防水层。",
+    model:
+      "只看编号容易混淆系列。包装正面通常能找到产品全名，也可以直接选下方的系列。",
+  };
+  if (f.key === "pack") {
+    return (
+      products
+        .filter((p) => p.name.startsWith("雨虹 200") && p.price)
+        .map(
+          (p) =>
+            p.size + " " + p.coat + "参考价 ¥" + p.price.toFixed(2) + "/桶",
+        )
+        .join("，") + "。标称遍数不同，不能只按桶价比较。"
+    );
+  }
+  if (["area", "areaType", "floor", "wall"].includes(f.key)) {
+    const p = products.find(
+      (p) =>
+        text.includes(p.name.split(" 柔韧型")[0].replace(/\s/g, "")) &&
+        p.cover.length === 1 &&
+        (!p.name.startsWith("雨虹 200") ||
+          text
+            .toLowerCase()
+            .replace("公斤", "kg")
+            .includes(p.size.replace(" ", ""))),
+    );
+    return (
+      (p
+        ? p.name +
+          " " +
+          p.size +
+          " 标称" +
+          p.coat +
+          "约 " +
+          p.cover[0] +
+          " ㎡/件。"
+        : "") +
+      "估算件数时，用涂刷净面积加上损耗后除以每件覆盖面积，再向上取整。" +
+      f.reason
+    );
+  }
+  return hints[f.key] || f.reason;
 }

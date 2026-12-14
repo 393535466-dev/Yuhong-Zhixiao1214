@@ -51,3 +51,10 @@ test("单位价格和数量明确时不问面积，面积补充沿用已知条�
   assert.equal(ask("卫生间墙面和地面防水多少钱", "水泥砂浆").key, "area");
   assert.equal(ask("雨虹 200 9kg 和 18kg 怎么选"), null);
 });
+test("一般知识直接答，缺少目标时只确认用途或产品", () => {
+  assert.equal(ask("卫生间防水有哪些注意事项"), null);
+  assert.equal(ask("多少钱？").key, "product");
+  assert.equal(ask("卫生间").key, "goal");
+  assert.equal(ask("屋顶", "新做防水").key, "roof");
+  assert.equal(ask("雨虹200要刷多少遍"), null);
+});
